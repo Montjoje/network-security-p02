@@ -1,0 +1,7 @@
+root@APP-SRV:/# nft list ruleset
+table inet app_sec {
+        chain input {
+                type filter hook input priority filter; policy accept;
+                tcp dport 22 log prefix "NFT-SSH-BLOCK: " counter packets 0 bytes 0 drop
+        }
+}
