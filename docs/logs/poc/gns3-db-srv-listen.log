@@ -1,0 +1,3 @@
+root@DB-SRV:/# ss -lntp | grep 5432
+LISTEN 0      200        127.0.0.1:5432      0.0.0.0:*    users:(("postgres",pid=328,fd=6))
+LISTEN 0      200    192.168.30.10:5432      0.0.0.0:*    users:(("postgres",pid=328,fd=7))
