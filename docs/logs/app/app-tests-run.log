@@ -1,0 +1,24 @@
+root@APP-SRV:/# bash /opt/p02/tests/app-tests.sh http://127.0.0.1:5000 2>&1 | tee /root/app-tests-run.log
+== Testy aplikacji: http://127.0.0.1:5000 ==
+-- Srodowisko kontenerow --
+SKIP: Status kontenerow (brak lokalnego Docker Compose)
+SKIP: Port aplikacji nie jest publicznie wystawiony (brak lokalnego Docker Compose)
+-- Testy funkcjonalne: przed restartem (run 1795943530-341) --
+PASS: GET / zwraca 200 (HTTP 200)
+PASS: GET / zwraca JSON
+PASS: GET / zawiera status ok
+PASS: POST /message (formularz) zwraca 201 (HTTP 201)
+PASS: POST /message (formularz) zwraca JSON
+PASS: POST /message (formularz) potwierdza zapis
+PASS: POST /message (JSON) zwraca 201 (HTTP 201)
+PASS: POST /message z pustym polem zwraca 400 (HTTP 400)
+PASS: GET /file dla example.txt zwraca 200 (HTTP 200)
+PASS: GET /file zwraca tresc pliku
+PASS: GET /command zwraca 200 (HTTP 200)
+PASS: GET /command nie wykonuje polecenia
+PASS: Nieistniejacy endpoint zwraca 404 (HTTP 404)
+SKIP: Zapis wiadomosci w PostgreSQL (brak lokalnego Docker Compose)
+SKIP: Zapis wiadomosci JSON w PostgreSQL (brak lokalnego Docker Compose)
+-- Restart aplikacji --
+SKIP: Restart aplikacji i powtorzenie testow (brak lokalnego Docker Compose)
+== Wynik: PASS=13 FAIL=0 SKIP=5 ==

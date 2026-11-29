@@ -32,7 +32,7 @@ Teksty poniżej są gotowe do wklejenia do dokumentów prowadzonych przez inne o
 - Uruchomienie w wariancie maszyn wirtualnych: `app/compose.lab.yaml` (tylko aplikacja, baza na DB-SRV, adres w `.env`), Nginx i ModSecurity z `waf/`.
 - Uruchomienie w labie GNS3: obraz `p02/app-srv` (Nginx + ModSecurity + Flask w gunicorn), opis w `docs/lab-gns3-docker.md`.
 
-**Wyniki.** Testy 1, 5, 6, 7, 8 i 10 z `docs/poc-results.md` przeszły w obu środowiskach: normalne żądanie HTTPS zwraca 200, poprawny `POST` kończy się kodem 201 i zapisem rekordu na DB-SRV, a ataki z testów 6 i 7 zwracają 403. Integracja APP-SRV → DB-SRV w pierwszym środowisku: `docs/logs/app/integration-poc.log`.
+**Wyniki.** Testy 1, 5, 6, 7, 8 i 10 z `docs/poc-results.md` przeszły w obu środowiskach: normalne żądanie HTTPS zwraca 200, poprawny `POST` kończy się kodem 201 i zapisem rekordu na DB-SRV, a ataki z testów 6 i 7 zwracają 403. Integracja APP-SRV → DB-SRV w pierwszym środowisku: `docs/logs/app/integration-poc.log`. Testy funkcjonalne aplikacji (`tests/app-tests.sh`) w labie GNS3: PASS=13, FAIL=0, SKIP=5 (testy zależne od lokalnego Docker Compose są pomijane, bo w węźle APP-SRV nie ma Dockera); log `docs/logs/app/app-tests-run.log`, zrzut `docs/screenshots/app/app-tests-gns3.png`.
 
 **Problemy i rozwiązania.**
 
