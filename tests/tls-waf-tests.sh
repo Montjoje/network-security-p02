@@ -138,25 +138,37 @@ else
     skip "Brak lokalnego dostepu do ${AUDIT_LOG} (zweryfikuj recznie na APP-SRV)"
 fi
 
-# 11. Sprawdzenie konfiguracji i statusu Nginx (lokalnie na APP-SRV)
-if command -v nginx >/dev/null 2>&1 && [[ "$(id -u)" -eq 0 ]]; then
-    if nginx -t >/dev/null 2>&1 && systemctl is-active --quiet nginx; then
-        pass "Konfiguracja Nginx jest poprawna (nginx -t) i usluga jest aktywna"
+is_nginx_running() {
+    if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
+        systemctl is-active --quiet nginx
+    elif command -v pgrep >/dev/null 2>&1; then
+        pgrep -x nginx >/dev/null 2>&1
+    elif command -v pidof >/dev/null 2>&1; then
+        pidof nginx >/dev/null 2>&1
     else
-        fail "Blad konfiguracji Nginx lub usluga nginx nie jest aktywna"
+        [[ -s /run/nginx.pid ]] && kill -0 "$(cat /run/nginx.pid)" 2>/dev/null
+    fi
+}
+
+# 11. Sprawdzenie konfiguracji i statusu Nginx (lokalnie na APP-SRV: VM lub Docker)
+if command -v nginx >/dev/null 2>&1 && [[ "$(id -u)" -eq 0 ]]; then
+    if nginx -t >/dev/null 2>&1 && is_nginx_running; then
+        pass "Konfiguracja Nginx jest poprawna (nginx -t) i usluga/proces jest aktywny"
+    else
+        fail "Blad konfiguracji Nginx lub usluga/proces nginx nie jest aktywny"
     fi
 else
-    skip "Sprawdzenie nginx -t i statusu uslugi wymaga uruchomienia z sudo na APP-SRV"
+    skip "Sprawdzenie nginx -t i statusu uslugi wymaga uruchomienia z sudo/root na APP-SRV"
 fi
 
 echo "------------------------------------------"
 echo "Podsumowanie: PASS=${PASS_COUNT}, FAIL=${FAIL_COUNT}, SKIP=${SKIP_COUNT}"
 echo "------------------------------------------"
 echo "Przypomnienie: sprawdz recznie logi i status na APP-SRV:"
-echo "  sudo grep -i \"SQL Injection\" /var/log/modsec_audit.log"
-echo "  sudo grep -i \"Path Traversal\" /var/log/modsec_audit.log"
-echo "  sudo grep -i \"Command Injection\" /var/log/modsec_audit.log"
-echo "  sudo nginx -t && sudo systemctl is-active nginx"
+echo "  grep -i \"SQL Injection\" /var/log/modsec_audit.log"
+echo "  grep -i \"Path Traversal\" /var/log/modsec_audit.log"
+echo "  grep -i \"Command Injection\" /var/log/modsec_audit.log"
+echo "  nginx -t && (systemctl is-active nginx 2>/dev/null || pgrep -a nginx)"
 
 if [[ "$FAIL_COUNT" -gt 0 ]]; then
     exit 1
