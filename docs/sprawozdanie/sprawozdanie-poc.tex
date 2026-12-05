@@ -1,0 +1,360 @@
+% !TEX program = xelatex
+% Sprawozdanie z wdrożenia PoC, projekt P02.
+% Kompilacja: xelatex sprawozdanie-poc.tex (dwa razy)  lub  latexmk -xelatex sprawozdanie-poc.tex
+% Zrzuty ekranu i logi są wczytywane bezpośrednio z docs/screenshots oraz docs/logs.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setmainlanguage{polish}
+\setmainfont{Latin Modern Roman}
+\setsansfont{Latin Modern Sans}
+\setmonofont[Scale=0.86]{DejaVu Sans Mono}
+
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{needspace}
+\usepackage{fvextra}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,backgrounds}
+\usepackage[hyphens]{url}
+\urlstyle{tt}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black,citecolor=blue!50!black]{hyperref}
+
+\graphicspath{{../screenshots/poc/}{../screenshots/tls-waf/}{../screenshots/database/}{../screenshots/app/}}
+\newcommand{\logdir}{../logs}
+
+\captionsetup{font=small,labelfont=bf,labelsep=period}
+\DeclareCaptionType{logfile}[Log][Wykaz logów]
+\captionsetup[logfile]{font=small,labelfont=bf,labelsep=period}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\renewcommand{\arraystretch}{1.25}
+\setlist{itemsep=0.2em,topsep=0.3em}
+\sloppy
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small Projekt P02: sprawozdanie z wdrożenia PoC}
+\rhead{\small \thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\pass}{\textcolor{green!45!black}{\textbf{PASS}}}
+\newcommand{\block}{\textcolor{red!70!black}{\textbf{ZABLOKUJ}}}
+\newcommand{\allow}{\textcolor{green!45!black}{\textbf{ZEZWÓL}}}
+
+% \evlog{plik względem docs/logs}{podpis}{etykieta}[opcje VerbatimInput]
+\newcommand{\evlog}[3]{%
+  \Needspace*{9\baselineskip}%
+  \par\noindent\captionof{logfile}{#2}\label{#3}%
+  \VerbatimInput[fontsize=\scriptsize,frame=single,framesep=2mm,breaklines=true,breakanywhere=true]{\logdir/#1}%
+  \par}
+\newcommand{\evlogpart}[5]{%
+  \Needspace*{8\baselineskip}%
+  \par\noindent\captionof{logfile}{#2}\label{#3}%
+  \VerbatimInput[fontsize=\scriptsize,frame=single,framesep=2mm,breaklines=true,breakanywhere=true,firstline=#4,lastline=#5]{\logdir/#1}%
+  \par}
+% \evfig{plik}{szerokość}{podpis}{etykieta}
+\newcommand{\evfig}[4]{%
+  \begin{figure}[H]\centering
+    \includegraphics[width=#2\linewidth]{#1}%
+    \caption{#3}\label{#4}%
+  \end{figure}}
+
+\begin{document}
+
+% ------------------------------------------------------------------ strona tytułowa
+\begin{titlepage}
+  \centering
+  \vspace*{3cm}
+  {\Large Politechnika Warszawska\par}
+  \vspace{2.5cm}
+  {\Huge\bfseries Sprawozdanie z wdrożenia PoC\par}
+  \vspace{0.6cm}
+  {\LARGE Projekt P02: Bezpieczna aplikacja WWW\par}
+  \vspace{0.4cm}
+  {\large Temat nr 2: architektura sieciowa i laboratorium w GNS3\par}
+  {\large
+    Michał Sokół\\
+    Marek Zawadzki\\
+    Bartosz Paszkiewicz\\
+    Mikołaj Rogulski\par}
+      \vspace{1cm}
+  {\normalsize BEKOM}
+  \vfill
+  {\large grudzień 2026\par}
+\end{titlepage}
+
+\tableofcontents
+\clearpage
+
+% ------------------------------------------------------------------ 1
+\section{Cel wdrożenia PoC}
+
+Celem wdrożenia Proof of Concept (PoC) było uruchomienie i zweryfikowanie w działającym środowisku laboratoryjnym \textbf{GNS3} bezpiecznej, dwuwarstwowej architektury aplikacji WWW, która spełnia wszystkie wymagania z rozdziału „Laboratorium” treści projektu:
+\begin{itemize}
+  \item rozdzielenie warstwy aplikacyjnej (\code{APP-SRV}) i bazodanowej (\code{DB-SRV}) na osobne hosty w odizolowanych segmentach sieci,
+  \item komunikacja z serwerem aplikacyjnym wyłącznie po \textbf{TLS 1.3} (z odrzuceniem TLS 1.2),
+  \item zablokowanie zdalnego dostępu \textbf{SSH} do serwera aplikacyjnego,
+  \item firewall aplikacji WWW (\textbf{WAF}) w trybie host-based, który blokuje SQL Injection w zapytaniu POST oraz Path Traversal w zapytaniu GET, a Command Injection w zapytaniu GET jedynie loguje,
+  \item \textbf{utwardzenie} wyłącznie serwera bazy danych \code{DB-SRV},
+  \item potwierdzenie trwałości konfiguracji i danych po restarcie środowiska za pomocą powtarzalnych testów automatycznych.
+\end{itemize}
+
+Wszystkie dowody (zrzuty ekranu i logi) są załączone w sekcji~\ref{sec:dowody} niniejszego sprawozdania, a odwołania do nich w tekście mają postać numerów rysunków i logów.
+
+% ------------------------------------------------------------------ 2
+\section{Topologia sieci i segmentacja}
+
+Środowisko wdrożono w \textbf{GNS3 2.2.54} z użyciem czterech węzłów Docker uruchamianych w maszynie \textbf{GNS3 VM}. Zastosowano trzy odizolowane segmenty sieciowe połączone jednym routerem (rys.~\ref{fig:diagram}). Rzeczywisty widok projektu w GNS3 przedstawia rys.~\ref{fig:topologia}.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    host/.style={draw,rounded corners=3pt,minimum width=3.3cm,minimum height=1.5cm,align=center,font=\small,fill=blue!6},
+    net/.style={font=\scriptsize\itshape,fill=white,inner sep=1.5pt}]
+  \node[host] (cli) at (0,0) {\textbf{CLIENT}\\192.168.10.10};
+  \node[host,fill=gray!14,minimum width=3.0cm] (rt) at (6.3,0) {\textbf{Router}\\nftables\\forward = drop};
+  \node[host] (app) at (11.9,2.2) {\textbf{APP-SRV}\\192.168.20.10\\Nginx, WAF, Flask};
+  \node[host] (db) at (11.9,-2.2) {\textbf{DB-SRV}\\192.168.30.10\\PostgreSQL};
+  \draw[thick] (cli.east) -- node[net,above]{CLIENT-NET} node[net,below]{192.168.10.0/24} (rt.west);
+  \draw[thick] (rt.east) -- node[net,above,sloped]{DMZ 192.168.20.0/24} (app.west);
+  \draw[thick] (rt.east) -- node[net,below,sloped]{DB-NET 192.168.30.0/24} (db.west);
+\end{tikzpicture}
+\caption{Schemat logiczny laboratorium: trzy segmenty połączone routerem filtrującym ruch.}\label{fig:diagram}
+\end{figure}
+
+Dozwolone są wyłącznie przepływy \textcolor{green!45!black}{\textbf{CLIENT $\to$ APP-SRV na TCP/443}} oraz \textcolor{green!45!black}{\textbf{APP-SRV $\to$ DB-SRV na TCP/5432}}. Zablokowane są \textcolor{red!70!black}{\textbf{CLIENT $\to$ APP-SRV na TCP/22 i TCP/80}} oraz \textcolor{red!70!black}{\textbf{CLIENT $\to$ DB-SRV (wszystkie porty)}}.
+
+\evfig{gns3-01-topologia.png}{0.95}{Topologia laboratorium w GNS3: węzły \code{CLIENT}, \code{Router}, \code{APP-SRV} i \code{DB-SRV}.}{fig:topologia}
+
+\subsection{Adresacja}
+
+{\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.95cm} >{\raggedright\arraybackslash}p{2.7cm} >{\raggedright\arraybackslash}p{3.3cm} >{\raggedright\arraybackslash}p{2.2cm} >{\raggedright\arraybackslash}p{4.5cm}@{}}
+\toprule
+\textbf{Węzeł} & \textbf{Segment} & \textbf{Adres IP} & \textbf{Brama} & \textbf{Rola}\\
+\midrule
+\textbf{CLIENT} & CLIENT-NET (192.168.10.0/24) & 192.168.10.10 & 192.168.10.1 & Klient testowy (\code{curl}, \code{openssl}, \code{tests/poc-tests.sh})\\
+\textbf{Router} & wszystkie trzy segmenty & 192.168.10.1 (eth0), 192.168.20.1 (eth1), 192.168.30.1 (eth2) & --- & Routing i filtrowanie ruchu (\code{nftables}, \code{forward = drop})\\
+\textbf{APP-SRV} & DMZ (192.168.20.0/24) & 192.168.20.10 & 192.168.20.1 & Nginx (TLS 1.3), ModSecurity z OWASP CRS, aplikacja Flask\\
+\textbf{DB-SRV} & DB-NET (192.168.30.0/24) & 192.168.30.10 & 192.168.30.1 & Utwardzony PostgreSQL, firewall hostowy \code{nftables}\\
+\bottomrule
+\end{tabular}}
+
+\subsection{Macierz ruchu egzekwowana na routerze}
+
+Reguły routera (\path{lab/router/nftables.conf}) wynikają wprost z macierzy ruchu zespołu (\path{network/traffic-matrix.md}). Domyślna polityka łańcucha \code{forward} to \code{drop}. Przepuszczany jest wyłącznie ruch nawiązany (\code{established,related}), diagnostyczny ICMP oraz jawnie zdefiniowane przepływy:
+
+{\small
+\begin{tabular}{@{}l l l l@{}}
+\toprule
+\textbf{Źródło} & \textbf{Cel} & \textbf{Port} & \textbf{Decyzja}\\
+\midrule
+CLIENT (192.168.10.10) & APP-SRV (192.168.20.10) & TCP/443 & \allow\\
+CLIENT (192.168.10.10) & APP-SRV (192.168.20.10) & TCP/80, 22 & \block{} (licznik, log)\\
+CLIENT (192.168.10.10) & DB-SRV (192.168.30.10) & wszystkie & \block{} (licznik, log)\\
+APP-SRV (192.168.20.10) & DB-SRV (192.168.30.10) & TCP/5432 & \allow\\
+APP-SRV (192.168.20.10) & DB-SRV (192.168.30.10) & pozostałe & \block{} (drop)\\
+\bottomrule
+\end{tabular}}
+
+Każda reguła ma licznik (\code{counter}). Komunikaty \code{log} reguł trafiają do dziennika jądra hosta (GNS3 VM) i nie są widoczne w kontenerze, dlatego dowodem filtrowania na routerze są liczniki pakietów (log~\ref{log:router-przed} i~\ref{log:router-po}).
+
+% ------------------------------------------------------------------ 3
+\section{Konfiguracja aplikacji (APP-SRV)}
+
+Aplikacja WWW (\path{app/app.py}) napisana we Flasku i uruchamiana przez \textbf{gunicorn} nasłuchuje wyłącznie na \code{127.0.0.1:5000} za reverse proxy Nginx, dzięki czemu nie można ominąć warstwy TLS i WAF.
+
+\begin{itemize}
+  \item \code{GET /} zwraca status usługi (\texttt{\{"status": "ok", "service": "p02-webapp"\}}).
+  \item \code{POST /message} waliduje pole \code{content} (wymagane, maksymalnie 1000 znaków) i zapisuje je w tabeli \code{messages} na \code{DB-SRV} za pomocą \textbf{zapytania parametryzowanego} (\code{psycopg}, \texttt{\%s}). Zwraca HTTP 201 i identyfikator rekordu.
+  \item \code{GET /file?name=} serwuje pliki wyłącznie z katalogu \path{app/files/} przez \code{send_from_directory} (druga linia obrony przed Path Traversal za WAF).
+  \item \code{GET /command?cmd=} to endpoint testowy dla WAF, który celowo \textbf{nie wykonuje} żadnego polecenia systemowego (zwraca \code{"executed": false}).
+\end{itemize}
+
+Parametry połączenia z bazą (\code{DB_HOST}, \code{DB_PORT}, \code{DB_NAME}, \code{DB_USER}, \code{DB_PASSWORD}) pochodzą ze zmiennych środowiskowych. W repozytorium znajduje się wyłącznie szablon \path{app/.env.example} z wartością \code{CHANGE_ME}.
+
+W laboratorium GNS3 aplikacja działa w obrazie \code{p02/app-srv} jako nieuprzywilejowany użytkownik \code{appuser} (uid 10001). Testy funkcjonalne aplikacji (\path{tests/app-tests.sh}) zakończyły się wynikiem \code{PASS=13, FAIL=0, SKIP=5}. Pominięto wyłącznie testy zależne od lokalnego Docker Compose (log~\ref{log:app-tests}, rys.~\ref{fig:app-tests}).
+
+% ------------------------------------------------------------------ 4
+\section{TLS 1.3, WAF i blokada SSH (APP-SRV)}
+
+\subsection{TLS 1.3}
+Nginx (\path{waf/nginx/secure-app.conf}) nasłuchuje na TCP/443 z dyrektywą \code{ssl_protocols TLSv1.3;}, która wyłącza wszystkie starsze wersje protokołu, w tym TLS 1.2. Użyto laboratoryjnego certyfikatu samopodpisanego X.509 (RSA 4096) z polem SAN (\code{secure-app.lab}, \code{192.168.20.10}). W testach \code{openssl s_client -tls1_3} negocjowany jest szyfr \code{TLS_AES_256_GCM_SHA384}, a próba z flagą \code{-tls1_2} jest odrzucana podczas handshake'u (rys.~\ref{fig:tls-waf-client}, log~\ref{log:cli-przed}).
+
+\subsection{WAF: ModSecurity v3 i OWASP CRS}
+WAF działa jako moduł host-based w Nginx i filtruje ruch HTTP przed przekazaniem go do Flaska. Oprócz OWASP Core Rule Set wdrożono trzy reguły własne (\path{waf/modsecurity/custom-rules.conf}), ładowane \emph{przed} CRS:
+\begin{itemize}
+  \item \textbf{Reguła 100001} (SQL Injection w POST) wykrywa ładunki SQLi (między innymi \code{'OR 2>1--}), odpowiada HTTP 403 i zapisuje zdarzenie w \path{/var/log/modsec_audit.log}.
+  \item \textbf{Reguła 100002} (Path Traversal w GET) wykrywa próby wyjścia z katalogu (między innymi \path{../../../../../etc/passwd}), odpowiada HTTP 403 i zapisuje zdarzenie w logu audytowym.
+  \item \textbf{Reguła 100003} (Command Injection w GET) wykrywa ładunki poleceń (między innymi \code{ls -la}) i rejestruje je w logu audytowym \emph{bez blokowania}, zgodnie z wymaganiem. Przełączenie silnika reguł dla pojedynczego żądania w tryb \code{DetectionOnly} zapobiega zablokowaniu żądania kodem 403 przez kolejne reguły CRS.
+\end{itemize}
+Wpisy audytowe dla wszystkich trzech klas ataków przedstawia log~\ref{log:modsec-sqli}--\ref{log:modsec-cmdi}.
+
+\subsection{Blokada SSH}
+Dostęp SSH do \code{APP-SRV} jest blokowany na trzech niezależnych poziomach:
+\begin{enumerate}
+  \item na hoście \code{APP-SRV} nie działa żaden serwer SSH (w kontenerze \code{p02/app-srv} nie jest w ogóle zainstalowany),
+  \item hostowy firewall \code{nftables} (\path{waf/nftables.conf}, tabela \code{inet app_sec}) odrzuca pakiety \code{tcp dport 22} (log~\ref{log:app-nft}, rys.~\ref{fig:app-nft}),
+  \item router blokuje ruch \code{CLIENT} $\to$ \code{APP-SRV} na TCP/22 (licznik w logu~\ref{log:router-po}).
+\end{enumerate}
+Licznik reguły na \code{APP-SRV} może wynosić zero, ponieważ ruch SSH z klienta zatrzymuje już router. Hostowa reguła jest drugą, niezależną warstwą ochrony.
+
+% ------------------------------------------------------------------ 5
+\section{Konfiguracja PostgreSQL i hardening DB-SRV}
+
+\subsection{Zabezpieczenia PostgreSQL (database/)}
+\begin{itemize}
+  \item \textbf{Ograniczenie nasłuchu:} \code{listen_addresses = '127.0.0.1, 192.168.30.10'} (port 5432). Baza nie nasłuchuje na \code{0.0.0.0} (log~\ref{log:db-listen}, rys.~\ref{fig:db-listen}).
+  \item \textbf{Uwierzytelnianie i kontrola dostępu:} \code{password_encryption = scram-sha-256}. \path{pg_hba.conf} zezwala wyłącznie na połączenia do bazy \code{webapp_db} dla użytkownika \code{webapp_user} z adresu \code{192.168.20.10/32} metodą \code{scram-sha-256}. Wszystkie pozostałe źródła są domyślnie odrzucane.
+  \item \textbf{Zasada najmniejszych uprawnień:} rola \code{webapp_user} ma flagi \code{NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT}, odebrano prawa \code{PUBLIC} na schemacie \code{public} i tabeli \code{messages}, nadano wyłącznie \code{SELECT} i \code{INSERT} na \code{messages} oraz \code{USAGE, SELECT} na sekwencji \code{messages_id_seq}. Próba utworzenia tabeli kończy się błędem \code{permission denied for schema public} (rys.~\ref{fig:db-before}).
+  \item \textbf{Logowanie:} \code{log_connections = on}, \code{log_disconnections = on} oraz prefiks linii \texttt{\%m [\%p] \%q\%u@\%d} (rys.~\ref{fig:db-logs}).
+\end{itemize}
+
+\subsection{Firewall hostowy nftables (database/nftables.conf)}
+Polityka domyślna to \code{input drop}, \code{forward drop}, \code{output accept}. Dozwolone są wyłącznie: ruch nawiązany, pętla zwrotna ograniczona do \code{127.0.0.0/8} i \code{::1}, diagnostyka ICMP, dostęp administracyjny SSH (na maszynie wirtualnej) oraz \textbf{TCP/5432 wyłącznie z adresu 192.168.20.10} (\code{APP-SRV}). Pozostały ruch przychodzący jest logowany z prefiksem \code{[NFT-DROP]} (limit 10 na minutę) i odrzucany (log~\ref{log:db-nft}, rys.~\ref{fig:db-nft}).
+
+\subsection{Hardening systemu operacyjnego: różnica między maszyną wirtualną a kontenerem}
+Pełny hardening systemu operacyjnego \code{DB-SRV} został wdrożony, przetestowany i udokumentowany na maszynie wirtualnej \textbf{Debian 13} (skrypt \path{scripts/configure-db.sh}, dowody w \path{database/hardening-checklist.md}):
+\begin{itemize}
+  \item automatyczne aktualizacje bezpieczeństwa (\code{unattended-upgrades}),
+  \item minimalizacja usług (audyt \code{ss -tulpn} wykazał wyłącznie \code{sshd} na porcie 22 i \code{postgres} na porcie 5432),
+  \item utwardzenie SSH (\code{PermitRootLogin no}, \code{AllowUsers}, \code{MaxAuthTries 3}, \code{LoginGraceTime 30}, \code{PermitEmptyPasswords no}),
+  \item podsystem audytu jądra \code{auditd} z regułami monitorującymi zmiany w \path{/etc/postgresql/}, \path{/etc/nftables.conf}, \path{/etc/ssh/} oraz \path{/etc/passwd} i \path{/etc/shadow}.
+\end{itemize}
+
+\textbf{Wyjaśnienie różnicy w laboratorium GNS3.} W zintegrowanym laboratorium węzeł \code{DB-SRV} działa jako kontener Docker (\path{lab/db-srv/Dockerfile}), który współdzieli jądro z hostem \code{GNS3 VM} i nie uruchamia \code{systemd}. Kontener stosuje wszystkie zabezpieczenia bazodanowe i sieciowe (te same pliki \path{database/*.fragment}, \path{init.sql}, \path{nftables.conf}), natomiast świadomie nie uruchamia \code{auditd} (audyt jest funkcją jądra hosta), \code{unattended-upgrades} (kontenery aktualizuje się przez przebudowę obrazu) ani serwera SSH (dostęp odbywa się przez konsolę GNS3).
+
+% ------------------------------------------------------------------ 6
+\section{Wyniki testów}
+
+\subsection{Komplet 11 testów PoC (tests/poc-tests.sh)}
+Testy przeprowadzono przed restartem i po restarcie wszystkich czterech węzłów w GNS3. Na węźle \code{CLIENT} wynik to \code{PASS=9, FAIL=0}, na węźle \code{APP-SRV} \code{PASS=11, FAIL=0}.
+
+\begin{longtable}{@{}r >{\raggedright\arraybackslash}p{5.2cm} l >{\raggedright\arraybackslash}p{5.2cm}@{}}
+\toprule
+\textbf{Nr} & \textbf{Test} & \textbf{Wynik} & \textbf{Dowód}\\
+\midrule
+\endhead
+1 & Normalne HTTPS (\code{GET /}) działa & \pass & log~\ref{log:cli-przed}, rys.~\ref{fig:cli-przed}\\
+2 & TLS 1.3 działa & \pass & log~\ref{log:cli-przed}, rys.~\ref{fig:tls-waf-client}\\
+3 & TLS 1.2 jest odrzucany & \pass & log~\ref{log:cli-przed}, rys.~\ref{fig:tls-waf-client}\\
+4 & SSH do \code{APP-SRV} zablokowane & \pass & log~\ref{log:cli-przed}, \ref{log:router-po}, \ref{log:app-nft}, rys.~\ref{fig:tls-waf-client}\\
+5 & Poprawny \code{POST /message} zapisuje rekord w bazie (HTTP 201) & \pass & log~\ref{log:cli-przed}, rys.~\ref{fig:db-sent}, \ref{fig:db-recv}\\
+6 & SQL Injection (\code{'OR 2>1--}) zwraca 403 & \pass & log~\ref{log:cli-przed}, log~\ref{log:modsec-sqli}\\
+7 & Path Traversal zwraca 403 & \pass & log~\ref{log:cli-przed}, log~\ref{log:modsec-path}\\
+8 & Command Injection (\code{ls -la}) zalogowany i niewykonany & \pass & log~\ref{log:app-przed}, \ref{log:modsec-cmdi}, rys.~\ref{fig:tls-waf-app}\\
+9 & Klient nie łączy się z \code{DB-SRV:5432} & \pass & log~\ref{log:cli-przed}, \ref{log:router-po}\\
+10 & \code{APP-SRV} łączy się z \code{DB-SRV:5432} & \pass & log~\ref{log:app-przed}, rys.~\ref{fig:db-logs}\\
+11 & Trwałość po restarcie wszystkich węzłów & \pass & log~\ref{log:cli-po}, \ref{log:app-po}, \ref{log:router-po}, rys.~\ref{fig:cli-po}, \ref{fig:app-po}\\
+\bottomrule
+\end{longtable}
+
+Po twardym restarcie węzłów dane w bazie zostały zachowane, a identyfikator sekwencji skoczył z 2 na 35. Jest to skutek zatrzymania kontenera bez czystego zamknięcia PostgreSQL (buforowanie wartości sekwencji), zapisane rekordy pozostają nienaruszone (log~\ref{log:cli-po}).
+
+\subsection{Testy modułowe}
+\begin{itemize}
+  \item \textbf{Testy bazy danych} (\path{tests/database-tests.sh} na maszynie wirtualnej \code{DB-SRV}): \code{PASS=14, FAIL=0, SKIP=0}. Sprawdzają status i autostart PostgreSQL, nasłuch \code{192.168.30.10:5432}, brak \code{0.0.0.0}, istnienie bazy, roli i tabeli, brak superużytkownika, SCRAM-SHA-256, regułę \path{pg_hba.conf}, logowanie, \code{INSERT}, \code{SELECT} i odmowę \code{CREATE TABLE}.
+  \item \textbf{Testy funkcjonalne aplikacji} (\path{tests/app-tests.sh} w laboratorium GNS3): \code{PASS=13, FAIL=0, SKIP=5} (log~\ref{log:app-tests}).
+\end{itemize}
+
+% ------------------------------------------------------------------ 7
+\section{Problemy napotkane podczas wdrożenia i ich rozwiązania}
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}p{5.3cm}@{}}
+\toprule
+\textbf{Problem} & \textbf{Przyczyna} & \textbf{Rozwiązanie}\\
+\midrule
+\endhead
+Brak KVM w systemie Windows blokował węzły Qemu w GNS3 & Włączona wirtualizacja sprzętowa (VBS) uniemożliwia użycie KVM & Topologia zbudowana z czterech kontenerów Docker wewnątrz \code{GNS3 VM} (\path{lab/})\\
+Błąd \code{must have a NAT or NAT Network interface} & Brak karty NAT w zaimportowanej \code{GNS3 VM} & Dodanie Karty~2 typu NAT w VirtualBoxie\\
+Błędy \texttt{\$'\textbackslash{}r': command not found} & Końcówki linii CRLF zapisane w systemie Windows & Reguła \code{*.sh text eol=lf} w \path{.gitattributes}\\
+Katalog \path{lab/lib/} nie trafiał do Git & Reguła \code{lib/} w \path{.gitignore} & Zmiana nazwy katalogu na \path{lab/common/}\\
+\code{psql: Permission denied} w \path{scripts/configure-db.sh} & Użytkownik \code{postgres} nie ma wstępu do katalogu domowego & Przekierowanie wejścia z powłoki roota zamiast flagi \code{-f}\\
+Błąd testu \path{database-tests.sh} przy \code{pg_hba_file_rules} & PostgreSQL rozdziela CIDR na kolumny \code{address} i \code{netmask} & Dopasowanie zapytania SQL do \code{address='192.168.20.10'}\\
+Reguła \code{iif "lo" accept} przepuszczała lokalny test spoofingu & Komunikacja między aliasami IP na jednym hoście przechodzi przez \code{lo} & Zaostrzenie reguły do \code{iif "lo" ip saddr 127.0.0.0/8 accept} (i \code{::1})\\
+\code{HTTP 000} tuż po starcie węzłów & Zimny start: generowanie certyfikatu RSA 4096 i start PostgreSQL trwa 1--2 minuty & Ponawianie \code{GET /} w \path{tests/poc-tests.sh} oraz odczekanie 1--2 minut\\
+\bottomrule
+\end{longtable}
+
+% ------------------------------------------------------------------ 8
+\section{Ograniczenia PoC, wnioski i rekomendacje}
+
+\subsection{Świadome ograniczenia}
+\begin{enumerate}
+  \item \textbf{Brak szyfrowania na odcinku \code{APP-SRV} $\to$ \code{DB-SRV}.} Ruch bazodanowy w sieci \code{DB-NET} nie używa SSL w PostgreSQL. Ryzyko ogranicza izolacja segmentu, polityka \code{drop} na routerze i \code{DB-SRV}, restrykcyjny \path{pg_hba.conf} oraz uwierzytelnianie SCRAM-SHA-256 (hasło nie jest przesyłane jawnie).
+  \item \textbf{Certyfikat samopodpisany i hasło laboratoryjne.} Stąd flaga \code{-k} w \code{curl} oraz hasło przekazywane zmienną \code{DB_PASSWORD}.
+  \item \textbf{Brak \code{auditd} i \code{unattended-upgrades} w kontenerze \code{p02/db-srv}}, opisany w sekcji 5.3. Pełny zakres wdrożono na maszynie wirtualnej Debian 13.
+  \item \textbf{Brak logów \code{log} routera w kontenerze.} Dowodem filtrowania są liczniki \code{nftables}.
+  \item \textbf{Przeskok identyfikatora sekwencji} po restarcie kontenera (opisany w sekcji 6.1).
+\end{enumerate}
+
+\subsection{Wnioski}
+Wdrożenie potwierdziło skuteczność podejścia \emph{Defense in Depth}: każda kluczowa podatność (SQL Injection, Path Traversal, bezpośredni dostęp klienta do bazy, próba użycia SSH na \code{APP-SRV}) jest zatrzymywana przez co najmniej dwie niezależne warstwy ochrony, a wszystkie wymagania z rozdziału „Laboratorium” zostały spełnione i potwierdzone testami zarówno przed restartem środowiska, jak i po nim.
+
+\subsection{Rekomendacje na środowisko produkcyjne}
+\begin{itemize}
+  \item zastąpić certyfikat samopodpisany certyfikatem z zaufanego CA i włączyć HSTS,
+  \item włączyć szyfrowanie transportowe połączenia \code{APP-SRV} $\to$ \code{DB-SRV} (\code{ssl = on}, \code{hostssl} w \path{pg_hba.conf}, \code{sslmode=verify-full} w aplikacji z wewnętrznym CA),
+  \item przenieść zarządzanie sekretami do dedykowanego menedżera sekretów i cyklicznie rotować hasła,
+  \item przesyłać logi Nginx, ModSecurity, \code{nftables}, PostgreSQL i \code{auditd} do centralnego systemu SIEM lub syslog,
+  \item dodać uwierzytelnianie użytkowników aplikacji oraz ograniczanie liczby żądań (\emph{rate limiting}).
+\end{itemize}
+
+% ------------------------------------------------------------------ 9 dowody
+\clearpage
+\section{Zestawienie dowodów}\label{sec:dowody}
+
+Poniżej załączono dowody z laboratorium GNS3: zrzuty ekranu z konsol węzłów oraz zapisy logów z uruchomień testów. Logi przedstawiono w całości, z wyjątkiem wpisów audytowych ModSecurity, z których pokazano po jednym reprezentatywnym wpisie dla każdej klasy ataku (pełny plik: \path{docs/logs/tls-waf/modsec-audit-excerpt.log}).
+
+\subsection{Topologia i router}
+\evfig{gns3-04-router-przed-restartem.png}{0.85}{Konsola \code{Router}: reguły \code{nftables} i liczniki przed restartem węzłów.}{fig:router-przed}
+\evlog{poc/gns3-router-nft-przed-restartem.log}{Router: \code{nft list ruleset}, liczniki reguł przed restartem węzłów.}{log:router-przed}
+\evfig{gns3-06-router-po-restarcie.png}{0.85}{Konsola \code{Router}: reguły \code{nftables} i liczniki po restarcie węzłów.}{fig:router-po}
+\evlog{poc/gns3-router-nft-po-restarcie.log}{Router: \code{nft list ruleset}, liczniki reguł po restarcie węzłów.}{log:router-po}
+
+\subsection{Klient: testy PoC, TLS, WAF i SSH}
+\evfig{gns3-02-klient-przed-restartem.png}{0.9}{Konsola \code{CLIENT}: \code{tests/poc-tests.sh client} przed restartem (\code{PASS=9, FAIL=0}).}{fig:cli-przed}
+\evlog{poc/gns3-poc-client-przed-restartem.log}{Klient: wynik \code{poc-tests.sh client} przed restartem.}{log:cli-przed}
+\evfig{gns3-05-klient-po-restarcie.png}{0.9}{Konsola \code{CLIENT}: \code{tests/poc-tests.sh client} po restarcie (\code{PASS=9, FAIL=0}).}{fig:cli-po}
+\evlog{poc/gns3-poc-client-po-restarcie.log}{Klient: wynik \code{poc-tests.sh client} po restarcie. Na początku widoczne zapytanie \code{SELECT count(*)} wykonane na \code{DB-SRV} (2 rekordy).}{log:cli-po}
+\evfig{03-gns3-client-tls-waf-ssh.png}{0.95}{Konsola \code{CLIENT}: TLS 1.3 (\code{TLS_AES_256_GCM_SHA384}), odrzucenie TLS 1.2, brak odpowiedzi na TCP/22, SQL Injection i Path Traversal (HTTP 403), Command Injection bez wykonania polecenia (HTTP 200, \code{executed:false}).}{fig:tls-waf-client}
+
+\subsection{APP-SRV: aplikacja, WAF i firewall}
+\evfig{gns3-03-app-srv-przed-restartem.png}{0.9}{Konsola \code{APP-SRV}: \code{tests/poc-tests.sh app} przed restartem (\code{PASS=11, FAIL=0}).}{fig:app-przed}
+\evlog{poc/gns3-poc-app-przed-restartem.log}{APP-SRV: wynik \code{poc-tests.sh app} przed restartem.}{log:app-przed}
+\evfig{gns3-07-app-srv-po-restarcie.png}{0.9}{Konsola \code{APP-SRV}: \code{tests/poc-tests.sh app} po restarcie (\code{PASS=11, FAIL=0}).}{fig:app-po}
+\evlog{poc/gns3-poc-app-po-restarcie.log}{APP-SRV: wynik \code{poc-tests.sh app} po restarcie.}{log:app-po}
+\evfig{gns3-08-app-srv-nft.png}{1.0}{Konsola \code{APP-SRV}: \code{nft list ruleset}, tabela \code{app_sec} z regułą \code{tcp dport 22 drop}.}{fig:app-nft}
+\evlog{poc/gns3-app-srv-nft-ruleset.log}{APP-SRV: \code{nft list ruleset}.}{log:app-nft}
+\evfig{04-gns3-app-nft-modsec.png}{1.0}{Konsola \code{APP-SRV}: aktywna tabela \code{inet app_sec} oraz wpisy reguły 100003 w \code{/var/log/modsec_audit.log}.}{fig:tls-waf-app}
+
+\evlogpart{tls-waf/modsec-audit-excerpt.log}{ModSecurity: wpis audytowy dla SQL Injection (reguła 100001), HTTP 403.}{log:modsec-sqli}{7}{8}
+\evlogpart{tls-waf/modsec-audit-excerpt.log}{ModSecurity: wpis audytowy dla Path Traversal (reguła 100002), HTTP 403.}{log:modsec-path}{12}{13}
+\evlogpart{tls-waf/modsec-audit-excerpt.log}{ModSecurity: wpis audytowy dla Command Injection (reguła 100003), wyłącznie ostrzeżenie.}{log:modsec-cmdi}{17}{18}
+
+\evfig{app-tests-gns3.png}{0.95}{Konsola \code{APP-SRV}: \code{tests/app-tests.sh} w laboratorium GNS3 (\code{PASS=13, FAIL=0, SKIP=5}).}{fig:app-tests}
+\evlog{app/app-tests-run.log}{APP-SRV: wynik \code{app-tests.sh http://127.0.0.1:5000}.}{log:app-tests}
+
+\subsection{DB-SRV: PostgreSQL, firewall i logi}
+\evfig{gns3-09-db-srv-nft.png}{0.95}{Konsola \code{DB-SRV}: \code{nft list ruleset}, polityka \code{drop}, TCP/5432 wyłącznie z 192.168.20.10.}{fig:db-nft}
+\evlog{poc/gns3-db-srv-nft-ruleset.log}{DB-SRV: \code{nft list ruleset}.}{log:db-nft}
+\evfig{gns3-10-db-srv-listen.png}{1.0}{Konsola \code{DB-SRV}: \code{ss -lntp | grep 5432}, nasłuch tylko na 127.0.0.1 i 192.168.30.10.}{fig:db-listen}
+\evlog{poc/gns3-db-srv-listen.log}{DB-SRV: adresy nasłuchu PostgreSQL.}{log:db-listen}
+\evfig{db_before_data.png}{0.9}{Konsola \code{DB-SRV}: uprawnienia roli \code{webapp_user} (\code{No inheritance}, \code{ar} na \code{messages}) i stan tabeli przed testem.}{fig:db-before}
+\evfig{data_sent_from_client.png}{0.95}{Konsola \code{CLIENT}: wysłanie poprawnego żądania \code{POST /message}.}{fig:db-sent}
+\evfig{db_data_recieve.png}{0.9}{Konsola \code{DB-SRV}: zapisany rekord w tabeli \code{messages}.}{fig:db-recv}
+\evfig{db_logs.png}{0.9}{Konsola \code{DB-SRV}: logi połączeń PostgreSQL (\code{scram-sha-256}, \code{log_connections}, \code{log_disconnections}).}{fig:db-logs}
+
+\end{document}
