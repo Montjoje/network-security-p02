@@ -347,6 +347,8 @@ Poniżej załączono dowody z laboratorium GNS3: zrzuty ekranu z konsol węzłó
 \evfig{app-tests-gns3.png}{0.95}{Konsola \code{APP-SRV}: \code{tests/app-tests.sh} w laboratorium GNS3 (\code{PASS=13, FAIL=0, SKIP=5}).}{fig:app-tests}
 \evlog{app/app-tests-run.log}{APP-SRV: wynik \code{app-tests.sh http://127.0.0.1:5000}.}{log:app-tests}
 
+\noindent\textit{Uwaga do wyniku \code{SKIP=5}.} Skrypt \code{app-tests.sh} był napisany także dla wariantu z lokalnym Docker Compose. W laboratorium GNS3 aplikacja działa na \code{APP-SRV} jako proces \code{gunicorn}, a baza na osobnym hoście, więc pięć testów zależnych od Compose jest oznaczanych jako \code{SKIP} (nie dotyczy), a nie \code{FAIL}: status kontenerów, brak publicznie wystawionego portu aplikacji, zapis wiadomości (formularz i JSON) w PostgreSQL oraz restart aplikacji z powtórzeniem testów. Odpowiadające im sprawdzenia wykonuje \code{poc-tests.sh} (zapis rekordu w \code{DB-SRV}, usługi aktywne, testy przed i po restarcie węzłów) -- wyniki w logach powyżej.
+
 \subsection{DB-SRV: PostgreSQL, firewall i logi}
 \evfig{gns3-09-db-srv-nft.png}{0.95}{Konsola \code{DB-SRV}: \code{nft list ruleset}, polityka \code{drop}, TCP/5432 wyłącznie z 192.168.20.10.}{fig:db-nft}
 \evlog{poc/gns3-db-srv-nft-ruleset.log}{DB-SRV: \code{nft list ruleset}.}{log:db-nft}
