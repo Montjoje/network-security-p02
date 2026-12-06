@@ -143,7 +143,7 @@ tail -n 20 /var/log/postgresql/postgresql-*-main.log
 | Brak internetu w GNS3 VM podczas `bash lab/build.sh` | Tymczasowo przełącz Kartę 2 na **Mostkowaną (Bridged)**, uruchom `sudo dhclient eth1`, zbuduj obrazy, a po wyłączeniu VM przywróć **NAT**. |
 | `HTTP 000` na `CLIENT` tuż po starcie węzłów | Węzły jeszcze wstają (generowanie certyfikatu RSA 4096 i start PostgreSQL). Odczekaj 1–2 minuty i powtórz test. |
 | Brak `auditd`, `unattended-upgrades` i SSH w kontenerze `p02/db-srv` | Kontener Docker współdzieli jądro z hostem (`GNS3 VM`) i nie uruchamia `systemd`. Te 3 elementy hardeningu są wdrożone i udokumentowane w pełnej wersji VM (`scripts/configure-db.sh`, `database/hardening-checklist.md`). |
-| Brak szyfrowania SSL na połączeniu `APP-SRV → DB-SRV` | Obecnie ruch w `DB-NET` nie używa TLS w PostgreSQL; ścieżka jest izolowana sieciowo (router + `nftables` + `pg_hba.conf`). W produkcji należy włączyć `ssl = on` i `hostssl`. |
+| Szyfrowanie `APP-SRV → DB-SRV` oportunistyczne, nie wymuszone | PostgreSQL ma domyślnie włączony SSL, a klient (`sslmode=prefer`) negocjuje TLS, ale `pg_hba.conf` używa `host` (nie `hostssl`) i certyfikat nie jest weryfikowany; ścieżka jest izolowana sieciowo (router + `nftables` + `pg_hba.conf`). W produkcji należy wymusić szyfrowanie (`hostssl`, `sslmode=verify-full`). |
 | Przeskok ID w tabeli `messages` po restarcie kontenera DB | Normalne zachowanie bufora sekwencji PostgreSQL przy zatrzymaniu kontenera bez czystego shutdownu; zapisane dane nie giną. |
 | Komputery Apple Silicon (Mac ARM) | Obraz `GNS3 VM` (x86_64) nie działa na ARM — środowisko testowano na Windows x86_64 z VirtualBox. |
 
