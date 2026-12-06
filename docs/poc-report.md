@@ -168,7 +168,7 @@ Testy przeprowadzono przed restartem i po restarcie wszystkich 4 węzłów w GNS
 ## 9. Ograniczenia PoC, wnioski i rekomendacje produkcyjne
 
 ### Świadome ograniczenia wersji PoC
-1. **Brak szyfrowania TLS na odcinku `APP-SRV → DB-SRV`:** ruch bazodanowy w sieci `DB-NET` nie używa SSL w PostgreSQL. Ryzyko w laboratorium ogranicza izolacja segmentu `DB-NET`, polityka `drop` na routerze i `DB-SRV`, restrykcyjny `pg_hba.conf` oraz uwierzytelnianie `SCRAM-SHA-256` (hasło nie jest przesyłane jawnie).
+1. **Szyfrowanie TLS na odcinku `APP-SRV → DB-SRV` jest oportunistyczne, a nie wymuszone:** PostgreSQL ma włączony SSL (domyślne ustawienie pakietu), a klient (`sslmode=prefer`) negocjuje TLS, więc połączenia są w praktyce szyfrowane (log bazy: `TLSv1.3`, `TLS_AES_256_GCM_SHA384`). Konfiguracja tego nie wymusza: `pg_hba.conf` używa reguł `host`, a nie `hostssl`, a certyfikat serwera nie jest weryfikowany. Ryzyko w laboratorium dodatkowo ogranicza izolacja segmentu `DB-NET`, polityka `drop` na routerze i `DB-SRV`, restrykcyjny `pg_hba.conf` oraz uwierzytelnianie `SCRAM-SHA-256` (hasło nie jest przesyłane jawnie).
 2. **Certyfikat samopodpisany i hasło laboratoryjne:** na potrzeby testów użyto certyfikatu *self-signed* (stąd flaga `-k` w `curl`) oraz hasła przekazywanego przez zmienną `DB_PASSWORD`.
 3. **Brak `auditd` i `unattended-upgrades` wewnątrz kontenera `p02/db-srv`:** opisano w sekcji 5.3; pełny zakres wdrożono i udokumentowano na maszynie wirtualnej Debian 13.
 4. **Brak logów `log` routera wewnątrz kontenera:** komunikaty netfilter `log` trafiają do dziennika jądra hosta (`GNS3 VM`), dlatego dowodem filtrowania na routerze są liczniki reguł `nftables` (`counter`).
@@ -177,7 +177,7 @@ Testy przeprowadzono przed restartem i po restarcie wszystkich 4 węzłów w GNS
 ### Wnioski i rekomendacje na środowisko produkcyjne
 Wdrożenie potwierdziło skuteczność podejścia **Defense in Depth (obrony warstwowej)**: każda kluczowa podatność (SQLi, Path Traversal, bezpośredni dostęp klienta do bazy, próba użycia SSH na APP-SRV) jest zatrzymywana przez co najmniej dwie niezależne warstwy ochrony. Aby przenieść architekturę na produkcję, należy dodatkowo:
 - zastąpić certyfikat samopodpisany certyfikatem z zaufanego CA i włączyć HSTS,
-- włączyć szyfrowanie transportowe połączenia `APP-SRV → DB-SRV` (`ssl = on`, `hostssl` w `pg_hba.conf`, `sslmode=verify-full` w aplikacji z wewnętrznym CA),
+- wymusić szyfrowanie transportowe połączenia `APP-SRV → DB-SRV` (`ssl = on`, `hostssl` w `pg_hba.conf`, `sslmode=verify-full` w aplikacji z wewnętrznym CA),
 - przenieść zarządzanie sekretami do dedykowanego menedżera sekretów (np. HashiCorp Vault) i cyklicznie rotować hasła,
 - podłączyć logi z Nginxa, ModSecurity, `nftables`, PostgreSQL i `auditd` do centralnego systemu SIEM/syslog (np. Wazuh / ELK),
 - dodać mechanizmy uwierzytelniania użytkowników aplikacji oraz limitowania żądań (*rate limiting*).
