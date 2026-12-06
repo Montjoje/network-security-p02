@@ -33,7 +33,7 @@ Architektura jest zaimplementowana w dwóch spójnych wariantach wykorzystujący
 
 ## 3. Diagram architektury sieci i opis komponentów
 
-![Diagram architektury sieci](architecture.drawio.png)
+![Diagram architektury sieci](architecture.png)
 
 ### Opis komponentów
 - **`CLIENT` (`192.168.10.10`):** Host testowy w podsieci użytkowników końcowych (`CLIENT-NET`). Służy do weryfikacji poprawnej pracy usługi WWW oraz symulowania prób naruszenia polityk bezpieczeństwa (TLS 1.2, SSH, SQLi, Path Traversal, Command Injection, bezpośredni skan portu bazy).
