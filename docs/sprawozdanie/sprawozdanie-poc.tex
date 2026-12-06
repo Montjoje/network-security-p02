@@ -293,7 +293,7 @@ Reguła \code{iif "lo" accept} przepuszczała lokalny test spoofingu & Komunikac
 
 \subsection{Świadome ograniczenia}
 \begin{enumerate}
-  \item \textbf{Brak szyfrowania na odcinku \code{APP-SRV} $\to$ \code{DB-SRV}.} Ruch bazodanowy w sieci \code{DB-NET} nie używa SSL w PostgreSQL. Ryzyko ogranicza izolacja segmentu, polityka \code{drop} na routerze i \code{DB-SRV}, restrykcyjny \path{pg_hba.conf} oraz uwierzytelnianie SCRAM-SHA-256 (hasło nie jest przesyłane jawnie).
+  \item \textbf{Szyfrowanie na odcinku \code{APP-SRV} $\to$ \code{DB-SRV} jest oportunistyczne, a nie wymuszone.} PostgreSQL ma włączony SSL (domyślne ustawienie pakietu), a klient (\code{sslmode=prefer}) negocjuje TLS, więc połączenia są w praktyce szyfrowane (log bazy: \code{TLSv1.3}, \code{TLS_AES_256_GCM_SHA384}). Konfiguracja tego nie wymusza: \path{pg_hba.conf} używa reguł \code{host}, a nie \code{hostssl}, a certyfikat serwera nie jest weryfikowany. Ryzyko dodatkowo ogranicza izolacja segmentu, polityka \code{drop} na routerze i \code{DB-SRV}, restrykcyjny \path{pg_hba.conf} oraz uwierzytelnianie SCRAM-SHA-256 (hasło nie jest przesyłane jawnie).
   \item \textbf{Certyfikat samopodpisany i hasło laboratoryjne.} Stąd flaga \code{-k} w \code{curl} oraz hasło przekazywane zmienną \code{DB_PASSWORD}.
   \item \textbf{Brak \code{auditd} i \code{unattended-upgrades} w kontenerze \code{p02/db-srv}}, opisany w sekcji 5.3. Pełny zakres wdrożono na maszynie wirtualnej Debian 13.
   \item \textbf{Brak logów \code{log} routera w kontenerze.} Dowodem filtrowania są liczniki \code{nftables}.
@@ -306,7 +306,7 @@ Wdrożenie potwierdziło skuteczność podejścia \emph{Defense in Depth}: każd
 \subsection{Rekomendacje na środowisko produkcyjne}
 \begin{itemize}
   \item zastąpić certyfikat samopodpisany certyfikatem z zaufanego CA i włączyć HSTS,
-  \item włączyć szyfrowanie transportowe połączenia \code{APP-SRV} $\to$ \code{DB-SRV} (\code{ssl = on}, \code{hostssl} w \path{pg_hba.conf}, \code{sslmode=verify-full} w aplikacji z wewnętrznym CA),
+  \item wymusić szyfrowanie transportowe połączenia \code{APP-SRV} $\to$ \code{DB-SRV} (\code{ssl = on}, \code{hostssl} w \path{pg_hba.conf}, \code{sslmode=verify-full} w aplikacji z wewnętrznym CA),
   \item przenieść zarządzanie sekretami do dedykowanego menedżera sekretów i cyklicznie rotować hasła,
   \item przesyłać logi Nginx, ModSecurity, \code{nftables}, PostgreSQL i \code{auditd} do centralnego systemu SIEM lub syslog,
   \item dodać uwierzytelnianie użytkowników aplikacji oraz ograniczanie liczby żądań (\emph{rate limiting}).
