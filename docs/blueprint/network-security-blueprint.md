@@ -107,7 +107,7 @@ Aplikacja WWW (`app/app.py`, Flask uruchamiany przez Gunicorn) działa na `APP-S
 **Implementacja:**
 - W serwerze Nginx aktywowano silnik **ModSecurity v3** (`libnginx-mod-http-modsecurity`) w trybie blokowania (`SecRuleEngine On`, `waf/modsecurity/main.conf`) z inspekcją ciała żądań (`SecRequestBodyAccess On`) dla formularzy URL-encoded, multipart oraz JSON.
 - Połączono zestaw reguł **OWASP Core Rule Set (CRS)** (działający w modelu *anomaly scoring*) z trzema dedykowanymi regułami w `waf/modsecurity/custom-rules.conf`, ładowanymi **przed** regułami OWASP CRS:
-  - **Reguła `100001` (SQL Injection — `POST`):** bada parametry ciała `POST` (po dekodowaniu `t:urlDecodeUni`) pod kątem wzorców SQLi (m.in. `'OR 2>1--`, `UNION SELECT`, `--`, `#`). Natychmiast blokuje żądanie kodem **`HTTP 403`** (`deny`) i wymusza zapis w logu audytowym (`ctl:auditEngine=On`).
+  - **Reguła `100001` (SQL Injection — `POST`):** bada parametry ciała `POST` (po dekodowaniu `t:urlDecodeUni`) pod kątem trzech wzorców SQLi: tautologii liczbowej z komentarzem (`'OR 2>1--`), `UNION SELECT` oraz `' OR '1'='1`. Natychmiast blokuje żądanie kodem **`HTTP 403`** (`deny`) i wymusza zapis w logu audytowym (`ctl:auditEngine=On`).
   - **Reguła `100002` (Path Traversal — `GET`):** analizuje parametry `GET` pod kątem sekwencji wyjścia z katalogu (`../`, `..\`) oraz wrażliwych ścieżek (`/etc/passwd`). Blokuje żądanie kodem **`HTTP 403`** (`deny`) i wymusza audyt.
   - **Reguła `100003` (Command Injection — `GET`):** wykrywa próby wstrzyknięcia poleceń (m.in. `ls -la`, `whoami`, `uname`, `cat /`, separatory `;`, `|`, `` ` ``). Nie blokuje żądania (`pass`), lecz wymusza wpis audytowy (`ctl:auditEngine=On`) oraz przełącza przetwarzanie tego pojedynczego żądania w tryb `ctl:ruleEngine=DetectionOnly`, aby kolejne reguły CRS nie zwróciły 403. Aplikacja na `/command` nie wykonuje polecenia (`HTTP 200`, `{"executed": false}`).
 
@@ -199,10 +199,10 @@ Weryfikacja architektury opiera się na powtarzalnym, zautomatyzowanym zestawie 
 
 | Skrypt testowy | Zakres weryfikacji | Kryterium zaliczenia |
 |---|---|---|
-| **`tests/poc-tests.sh`** (tryby `client` i `app`) | 11 kompleksowych testów end-to-end: HTTPS (`200`), TLS 1.3 (`TLS_AES_256_GCM_SHA384`), odrzucenie TLS 1.2, blokada SSH, poprawny `POST /message` (`201` + zapis w DB), SQLi (`403`), Path Traversal (`403`), log Command Injection (reguła `100003`, `executed: false`), blokada `CLIENT → DB`, łączność `APP → DB`, **trwałość po pełnym restarcie wszystkich węzłów** | `CLIENT`: `PASS=9, FAIL=0`; `APP-SRV`: `PASS=11, FAIL=0` (przed i po restarcie); niezerowe liczniki `accept` i `drop` na routerze |
+| **`tests/poc-tests.sh`** (tryby `client` i `app`) | Testy end-to-end w dwóch trybach (9 testów w trybie `client`, 11 w trybie `app`): HTTPS (`200`), TLS 1.3 (`TLS_AES_256_GCM_SHA384`), odrzucenie TLS 1.2, blokada SSH, poprawny `POST /message` (`201` + zapis w DB), SQLi (`403`), Path Traversal (`403`), log Command Injection (reguła `100003`, `executed: false`), blokada `CLIENT → DB`, łączność `APP → DB`, **trwałość po pełnym restarcie wszystkich węzłów** | `CLIENT`: `PASS=9, FAIL=0`; `APP-SRV`: `PASS=11, FAIL=0` (przed i po restarcie); niezerowe liczniki `accept` i `drop` na routerze |
 | **`tests/database-tests.sh`** | 14 testów bezpieczeństwa `DB-SRV`: aktywność i autostart PostgreSQL, nasłuch `192.168.30.10:5432`, brak `0.0.0.0:5432`, istnienie `webapp_db`/`webapp_user`/`messages`, `rolsuper = false`, `scram-sha-256`, reguła `pg_hba.conf` dla `192.168.20.10`, `log_connections`/`log_disconnections`, operacje `INSERT`/`SELECT` oraz odmowa `CREATE TABLE` | `PASS=14, FAIL=0, SKIP=0` (hasło przekazywane wyłącznie zmienną `DB_PASSWORD`) |
 | **`tests/tls-waf-tests.sh`** | Szczegółowa weryfikacja TLS 1.3 / 1.2, reguł ModSecurity (`100001–100003`), wpisów w `/var/log/modsec_audit.log` i blokady SSH | Wszystkie testy TLS, WAF i SSH zakończone `PASS` |
-| **`tests/app-tests.sh`** | Testy funkcjonalne endpointów (`GET /`, `POST /message`, walidacja pustego i za długiego `content`, `GET /file`, `GET /command`) | `FAIL=0` (poprawne kody HTTP i format JSON) |
+| **`tests/app-tests.sh`** | Testy funkcjonalne endpointów (`GET /`, `POST /message`, walidacja pustego `content` (HTTP 400), `GET /file`, `GET /command`) | `FAIL=0` (poprawne kody HTTP i format JSON) |
 | **`network/network-tests.sh`** | Weryfikacja segmentacji sieci, routingu między podsieciami i blokad wynikających z macierzy ruchu | Dostęp wyłącznie na dozwolonych portach (`443`, `5432`), odmowa na portach zablokowanych |
 
 ---
@@ -210,7 +210,7 @@ Weryfikacja architektury opiera się na powtarzalnym, zautomatyzowanym zestawie 
 ## 11. Ograniczenia rozwiązania laboratoryjnego i rekomendacje produkcyjne
 
 ### Świadome ograniczenia wariantu PoC
-1. **Brak szyfrowania transportowego `APP-SRV → DB-SRV`:** Ruch bazodanowy w sieci `DB-NET` nie używa SSL/TLS w PostgreSQL. W środowisku laboratoryjnym ryzyko jest mitygowane przez izolację segmentu `DB-NET`, filtrowanie na routerze i `nftables`, restrykcyjny `pg_hba.conf` oraz uwierzytelnianie `SCRAM-SHA-256` (hasło nie jest przesyłane jawnie).
+1. **Szyfrowanie transportowe `APP-SRV → DB-SRV` jest oportunistyczne, a nie wymuszone:** PostgreSQL ma włączony SSL (domyślne ustawienie pakietu), a klient aplikacji (`libpq`, domyślne `sslmode=prefer`) negocjuje TLS, więc połączenia są w praktyce szyfrowane (log bazy: `SSL enabled (protocol=TLSv1.3, cipher=TLS_AES_256_GCM_SHA384)`). Konfiguracja tego nie wymusza: `pg_hba.conf` używa reguł `host`, a nie `hostssl`, więc połączenie bez szyfrowania również zostałoby przyjęte, a certyfikat serwera bazy nie jest weryfikowany (brak ochrony przed podstawieniem serwera). Temat nie wymaga TLS do bazy, więc wymuszenia nie dodawano. Ryzyko jest dodatkowo mitygowane przez izolację segmentu `DB-NET`, filtrowanie na routerze i `nftables`, restrykcyjny `pg_hba.conf` oraz uwierzytelnianie `SCRAM-SHA-256` (hasło nie jest przesyłane jawnie).
 2. **Certyfikat samopodpisany i poświadczenia laboratoryjne:** Na potrzeby laboratorium zastosowano samopodpisany certyfikat X.509 (wymagający flagi `-k` w `curl`) oraz hasło bazy przekazywane zmienną środowiskową.
 3. **Różnice wariantu kontenerowego w GNS3 względem pełnych maszyn wirtualnych:**
    - W kontenerze `p02/db-srv` nie działają `auditd` (współdzielone jądro hosta), `unattended-upgrades` (kontenery aktualizuje się przez przebudowę obrazu) ani serwer SSH. Pełny zakres tych mechanizmów został wdrożony i zweryfikowany w wariancie VM (`scripts/configure-db.sh`, `database/hardening-checklist.md`).
@@ -220,7 +220,7 @@ Weryfikacja architektury opiera się na powtarzalnym, zautomatyzowanym zestawie 
 
 ### Rekomendacje dla środowiska produkcyjnego
 - Wdrożenie certyfikatu z zaufanego urzędu certyfikacji (CA) oraz nagłówka `Strict-Transport-Security` (HSTS).
-- Włączenie szyfrowania TLS na połączeniu `APP-SRV → DB-SRV` (`ssl = on` w `postgresql.conf`, reguły `hostssl` w `pg_hba.conf`, `sslmode=verify-full` w kliencie aplikacji z certyfikatem z wewnętrznego CA).
+- Wymuszenie szyfrowania TLS na połączeniu `APP-SRV → DB-SRV` (`ssl = on` w `postgresql.conf`, reguły `hostssl` w `pg_hba.conf`, `sslmode=verify-full` w kliencie aplikacji z certyfikatem z wewnętrznego CA).
 - Przeniesienie zarządzania sekretami i rotacji haseł do dedykowanego menedżera sekretów (np. HashiCorp Vault).
 - Przesyłanie logów z routera, Nginx, ModSecurity, PostgreSQL i `auditd` do centralnego, odpornego na modyfikacje serwera SIEM/syslog (np. Wazuh / ELK).
 - Dodanie uwierzytelniania użytkowników aplikacji, mechanizmów anty-CSRF oraz ograniczania liczby żądań (*rate limiting*) na warstwie reverse proxy.
