@@ -210,7 +210,7 @@ Weryfikacja architektury opiera się na powtarzalnym, zautomatyzowanym zestawie 
 ## 11. Ograniczenia rozwiązania laboratoryjnego i rekomendacje produkcyjne
 
 ### Świadome ograniczenia wariantu PoC
-1. **Brak szyfrowania transportowego `APP-SRV → DB-SRV`:** Ruch bazodanowy w sieci `DB-NET` nie używa SSL/TLS w PostgreSQL. W środowisku laboratoryjnym ryzyko jest mitygowane przez izolację segmentu `DB-NET`, filtrowanie na routerze i `nftables`, restrykcyjny `pg_hba.conf` oraz uwierzytelnianie `SCRAM-SHA-256` (hasło nie jest przesyłane jawnie).
+1. **Szyfrowanie transportowe `APP-SRV → DB-SRV` jest oportunistyczne, a nie wymuszone:** PostgreSQL ma włączony SSL (domyślne ustawienie pakietu), a klient aplikacji (`libpq`, domyślne `sslmode=prefer`) negocjuje TLS, więc połączenia są w praktyce szyfrowane (log bazy: `SSL enabled (protocol=TLSv1.3, cipher=TLS_AES_256_GCM_SHA384)`). Konfiguracja tego nie wymusza: `pg_hba.conf` używa reguł `host`, a nie `hostssl`, więc połączenie bez szyfrowania również zostałoby przyjęte, a certyfikat serwera bazy nie jest weryfikowany (brak ochrony przed podstawieniem serwera). Temat nie wymaga TLS do bazy, więc wymuszenia nie dodawano. Ryzyko jest dodatkowo mitygowane przez izolację segmentu `DB-NET`, filtrowanie na routerze i `nftables`, restrykcyjny `pg_hba.conf` oraz uwierzytelnianie `SCRAM-SHA-256` (hasło nie jest przesyłane jawnie).
 2. **Certyfikat samopodpisany i poświadczenia laboratoryjne:** Na potrzeby laboratorium zastosowano samopodpisany certyfikat X.509 (wymagający flagi `-k` w `curl`) oraz hasło bazy przekazywane zmienną środowiskową.
 3. **Różnice wariantu kontenerowego w GNS3 względem pełnych maszyn wirtualnych:**
    - W kontenerze `p02/db-srv` nie działają `auditd` (współdzielone jądro hosta), `unattended-upgrades` (kontenery aktualizuje się przez przebudowę obrazu) ani serwer SSH. Pełny zakres tych mechanizmów został wdrożony i zweryfikowany w wariancie VM (`scripts/configure-db.sh`, `database/hardening-checklist.md`).
@@ -220,7 +220,7 @@ Weryfikacja architektury opiera się na powtarzalnym, zautomatyzowanym zestawie 
 
 ### Rekomendacje dla środowiska produkcyjnego
 - Wdrożenie certyfikatu z zaufanego urzędu certyfikacji (CA) oraz nagłówka `Strict-Transport-Security` (HSTS).
-- Włączenie szyfrowania TLS na połączeniu `APP-SRV → DB-SRV` (`ssl = on` w `postgresql.conf`, reguły `hostssl` w `pg_hba.conf`, `sslmode=verify-full` w kliencie aplikacji z certyfikatem z wewnętrznego CA).
+- Wymuszenie szyfrowania TLS na połączeniu `APP-SRV → DB-SRV` (`ssl = on` w `postgresql.conf`, reguły `hostssl` w `pg_hba.conf`, `sslmode=verify-full` w kliencie aplikacji z certyfikatem z wewnętrznego CA).
 - Przeniesienie zarządzania sekretami i rotacji haseł do dedykowanego menedżera sekretów (np. HashiCorp Vault).
 - Przesyłanie logów z routera, Nginx, ModSecurity, PostgreSQL i `auditd` do centralnego, odpornego na modyfikacje serwera SIEM/syslog (np. Wazuh / ELK).
 - Dodanie uwierzytelniania użytkowników aplikacji, mechanizmów anty-CSRF oraz ograniczania liczby żądań (*rate limiting*) na warstwie reverse proxy.
