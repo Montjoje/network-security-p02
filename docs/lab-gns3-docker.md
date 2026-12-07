@@ -21,7 +21,7 @@ flowchart LR
 | Węzeł | Obraz | Interfejsy | Rola |
 |---|---|---|---|
 | Router | `p02/router` | eth0 = 192.168.10.1, eth1 = 192.168.20.1, eth2 = 192.168.30.1 | jedyna droga między segmentami, filtruje ruch (`nftables`, forward = drop) |
-| CLIENT | `p02/client` | eth0 = 192.168.10.10, brama .10.1 | użytkownik testowy (curl, openssl, testy) |
+| CLIENT | `p02/client` | eth0 = 192.168.10.10, brama .10.1 | użytkownik testowy (curl, openssl, ssh, testy) |
 | APP-SRV | `p02/app-srv` | eth0 = 192.168.20.10, brama .20.1 | Nginx (TLS 1.3) + ModSecurity/OWASP CRS + aplikacja Flask |
 | DB-SRV | `p02/db-srv` | eth0 = 192.168.30.10, brama .30.1 | PostgreSQL utwardzony |
 
@@ -50,7 +50,7 @@ Każda reguła ma licznik (`counter`), więc `nft list ruleset` na routerze jest
 - **WAF (host-based, ModSecurity v3 + OWASP CRS):** reguły własne w `waf/modsecurity/custom-rules.conf`:
   - `100001` blokuje SQL Injection w `POST` (HTTP 403, np. `'OR 2>1--`),
   - `100002` blokuje Path Traversal w `GET` (HTTP 403, np. `../../../../../etc/passwd`),
-  - `100003` tylko **loguje** Command Injection w `GET` (np. `ls -la`), bez blokowania.
+  - `100003` tylko **loguje** Command Injection w `GET` (nazwy poleceń powłoki, np. `ls -la`, `cd/`, oraz metaznaki `;`, `|`, `$(`, `&&`) i każde żądanie do `/command`, bez blokowania.
   Log audytowy: `/var/log/modsec_audit.log` (na APP-SRV).
 - **Aplikacja (Flask, gunicorn):** nasłuchuje tylko na `127.0.0.1:5000` za Nginx. `POST /message` zapisuje rekord w bazie zapytaniem parametryzowanym. Endpoint `/command` celowo nie wykonuje poleceń (służy do testów WAF).
 
