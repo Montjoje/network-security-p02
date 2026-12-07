@@ -128,7 +128,7 @@ Aplikacja WWW (`app/app.py`, Flask uruchamiany przez Gunicorn) działa na `APP-S
 
 ## 7. Bezpieczeństwo warstwy danych i hardening systemu (`DB-SRV`)
 
-Zgodnie z wymaganiami pełne utwardzenie systemu i usługi przeprowadzono wyłącznie na serwerze bazy danych `DB-SRV` (`192.168.30.10`).
+Zgodnie z wymaganiami pełne utwardzenie systemu i usługi przeprowadzono wyłącznie na serwerze bazy danych `DB-SRV` (`192.168.30.10`), opierając konfigurację na zaleceniach **CIS PostgreSQL Benchmark** oraz **CIS Debian Linux Benchmark** w zakresie adekwatnym do jednowęzłowego środowiska PoC.
 
 ### 7.1. Utwardzenie PostgreSQL (`database/`)
 
@@ -155,6 +155,19 @@ W referencyjnym wdrożeniu na maszynie wirtualnej Debian 13 wdrożono pełny pak
 - **Minimalizacja działających usług:** weryfikacja `ss -tulpn` potwierdza brak zbędnych demonów (aktywne wyłącznie `sshd` i `postgres`).
 - **Utwardzenie usługi OpenSSH (`/etc/ssh/sshd_config.d/p02-hardening.conf`):** `PermitRootLogin no` (wymuszenie rozliczalnego konta imiennego + `sudo`), `AllowUsers vboxuser` (biała lista), `MaxAuthTries 3` i `LoginGraceTime 30` (ochrona przed brute-force), `PermitEmptyPasswords no`, automatyczne zamykanie bezczynnych sesji (`ClientAliveInterval 300`, `ClientAliveCountMax 2`).
 - **Audyt jądra (`auditd`, `/etc/audit/rules.d/p02-db-srv.rules`):** monitorowanie prób zapisu i zmian uprawnień (`-p wa`) dla `/etc/postgresql/` (`db_config_change`), `/etc/nftables.conf` (`firewall_change`), `/etc/ssh/` (`ssh_config_change`) oraz `/etc/passwd` i `/etc/shadow` (`identity_change`). Przechwytywanie wywołań systemowych w jądrze zapewnia niepodważalny ślad audytowy nawet przy użyciu uprawnień `root`.
+
+### 7.4. Zgodność z CIS PostgreSQL Benchmark
+
+| Sekcja CIS PostgreSQL | Status | Realizacja w projekcie |
+|---|---|---|
+| **1. Installation & Patches** | **Wdrożone** | Instalacja z oficjalnego repozytorium Debiana (`apt`), `systemd`, `unattended-upgrades` (VM) |
+| **2. Directory & File Permissions** | **Wdrożone** | Dedykowane konto `postgres`, właściciel `postgres:postgres` i domyślne uprawnienia `0700` katalogu danych |
+| **3. Logging, Monitoring & Auditing** | **Wdrożone (podst.)** | `log_connections`, `log_disconnections`, `log_line_prefix` (`%m [%p] %q%u@%d`), `auditd` (VM); brak `pgaudit` (wyjątek PoC) |
+| **4. User Access & Authorization** | **Wdrożone** | `webapp_user` bez `SUPERUSER`/`CREATEDB`/`CREATEROLE`/`INHERIT`, `REVOKE` na `public`, wyłącznie `SELECT, INSERT` na `messages` |
+| **5. Connection & Login** | **Wdrożone** | Brak `trust`, `md5` i `0.0.0.0/0`; lokalnie `peer`, sieciowo `scram-sha-256` wyłącznie dla `192.168.20.10/32` |
+| **6. PostgreSQL Settings** | **Częściowo (wyjątek PoC)** | `listen_addresses` bez `*`/`0.0.0.0`, `password_encryption = scram-sha-256`; SSL aktywne oportunistycznie (`TLSv1.3`), bez wymuszenia `hostssl` i CA |
+| **7. Replication** | **Nie dotyczy (N/A)** | Architektura jednowęzłowa bez replikacji |
+| **8. Special Configuration** | **Wyjątek PoC** | Kopie zapasowe (`pgBackRest`) poza zakresem PoC — rekomendacja produkcyjna |
 
 ---
 
