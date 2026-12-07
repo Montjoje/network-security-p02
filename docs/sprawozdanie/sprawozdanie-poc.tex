@@ -198,7 +198,7 @@ WAF działa jako moduł host-based w Nginx i filtruje ruch HTTP przed przekazani
 \begin{itemize}
   \item \textbf{Reguła 100001} (SQL Injection w POST) wykrywa ładunki SQLi (między innymi \code{'OR 2>1--}), odpowiada HTTP 403 i zapisuje zdarzenie w \path{/var/log/modsec_audit.log}.
   \item \textbf{Reguła 100002} (Path Traversal w GET) wykrywa próby wyjścia z katalogu (między innymi \path{../../../../../etc/passwd}), odpowiada HTTP 403 i zapisuje zdarzenie w logu audytowym.
-  \item \textbf{Reguła 100003} (Command Injection w GET) wykrywa ładunki poleceń (między innymi \code{ls -la}) i rejestruje je w logu audytowym \emph{bez blokowania}, zgodnie z wymaganiem. Przełączenie silnika reguł dla pojedynczego żądania w tryb \code{DetectionOnly} zapobiega zablokowaniu żądania kodem 403 przez kolejne reguły CRS.
+  \item \textbf{Reguła 100003} (Command Injection w GET) wykrywa ładunki poleceń (nazwy typowych poleceń powłoki, takie jak \code{ls}, \code{cd}, \code{pwd}, \code{id}, \code{whoami}, \code{cat}, \code{curl}, \code{bash}, także w postaci \code{cd/}, oraz metaznaki powłoki \code{;}, \code{|}, \code{`}, \code{\$(} i \code{\&\&}). Dodatkowo rejestruje każde żądanie \code{GET} do endpointu \code{/command}, niezależnie od zawartości parametrów. Wpisy trafiają do logu audytowego \emph{bez blokowania}, zgodnie z wymaganiem. Przełączenie silnika reguł dla pojedynczego żądania w tryb \code{DetectionOnly} zapobiega zablokowaniu żądania kodem 403 przez kolejne reguły CRS.
 \end{itemize}
 Wpisy audytowe dla wszystkich trzech klas ataków przedstawia log~\ref{log:modsec-sqli}--\ref{log:modsec-cmdi}.
 

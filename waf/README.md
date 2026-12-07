@@ -8,7 +8,7 @@ Konfiguracja reverse proxy Nginx z wymuszonym wyłącznie TLS 1.3 oraz host-base
 - `waf/modsecurity/custom-rules.conf` — dedykowane reguły projektu:
   - `id:100001` — blokowanie i logowanie SQL Injection w `POST` (`HTTP 403`),
   - `id:100002` — blokowanie i logowanie Path Traversal w `GET` (`HTTP 403`),
-  - `id:100003` — wykrywanie i wyłączne logowanie Command Injection w `GET` (`pass`, `ctl:auditEngine=On`, `ctl:ruleEngine=DetectionOnly`).
+  - `id:100003` — wykrywanie (nazwy poleceń powłoki i metaznaki, np. `cd/`, `ls`, `;`, `$(`) oraz wyłączne logowanie Command Injection w `GET`, a także logowanie każdego żądania do `/command` (`pass`, `ctl:auditEngine=On`, `ctl:ruleEngine=DetectionOnly`).
 
 ## Wdrożenie na `APP-SRV` (Debian 13)
 1. Zainstalować pakiety: `nginx`, `libnginx-mod-http-modsecurity`, `modsecurity-crs`.
