@@ -4,7 +4,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       nginx libnginx-mod-http-modsecurity modsecurity-crs \
       python3 python3-flask python3-psycopg gunicorn \
-      nftables openssl curl iproute2 iputils-ping procps ca-certificates \
+      nftables openssl curl iproute2 iputils-ping procps ca-certificates openssh-client \
  && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --no-create-home --uid 10001 appuser
 # aplikacja
