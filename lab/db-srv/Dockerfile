@@ -1,7 +1,7 @@
 FROM debian:trixie-slim
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 RUN apt-get update \
- && apt-get install -y --no-install-recommends postgresql nftables iproute2 iputils-ping procps ca-certificates \
+ && apt-get install -y --no-install-recommends postgresql nftables iproute2 iputils-ping procps ca-certificates openssh-client \
  && rm -rf /var/lib/apt/lists/*
 # utwardzanie DB-SRV: te same pliki co na maszynie wirtualnej
 COPY database/postgresql.conf.fragment /tmp/p02-hardening.conf
