@@ -1,5 +1,7 @@
 # Network Security Blueprint — Bezpieczna architektura aplikacji WWW (P02)
 
+**Autorzy:** Michał Sokół, Marek Zawadzki, Bartosz Paszkiewicz, Mikołaj Rogulski
+
 ## 1. Cel projektu i wymagania bezpieczeństwa
 
 Celem projektu jest zaprojektowanie i wdrożenie bezpiecznej, segmentowanej architektury dwuwarstwowej aplikacji WWW, odpornej na typowe ataki sieciowe i aplikacyjne (m.in. z listy OWASP Top 10) oraz minimalizującej skutki ewentualnego naruszenia pojedynczej warstwy.
