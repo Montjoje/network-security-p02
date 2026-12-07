@@ -236,6 +236,9 @@ Pełny hardening systemu operacyjnego \code{DB-SRV} został wdrożony, przetesto
 
 \textbf{Wyjaśnienie różnicy w laboratorium GNS3.} W zintegrowanym laboratorium węzeł \code{DB-SRV} działa jako kontener Docker (\path{lab/db-srv/Dockerfile}), który współdzieli jądro z hostem \code{GNS3 VM} i nie uruchamia \code{systemd}. Kontener stosuje wszystkie zabezpieczenia bazodanowe i sieciowe (te same pliki \path{database/*.fragment}, \path{init.sql}, \path{nftables.conf}), natomiast świadomie nie uruchamia \code{auditd} (audyt jest funkcją jądra hosta), \code{unattended-upgrades} (kontenery aktualizuje się przez przebudowę obrazu) ani serwera SSH (dostęp odbywa się przez konsolę GNS3).
 
+\subsection{Odniesienie do CIS PostgreSQL Benchmark}
+Utwardzenie serwera \code{DB-SRV} przeprowadzono w oparciu o zalecenia \textbf{CIS PostgreSQL Benchmark} (oraz \textbf{CIS Debian Linux Benchmark} dla warstwy systemu operacyjnego) w zakresie adekwatnym do jednowęzłowego PoC. Zrealizowano i zweryfikowano (\path{tests/database-tests.sh}, \path{database/hardening-checklist.md}, rys.~\ref{fig:db-nft}--\ref{fig:db-logs}) wymagania sekcji 1--6: instalację i aktualizacje z oficjalnego repozytorium (\code{apt}, \code{unattended-upgrades}), izolację i uprawnienia plików konta \code{postgres}, logowanie połączeń z prefiksem audytowym i \code{auditd} (na VM), zasadę najmniejszych uprawnień dla \code{webapp_user} (bez \code{SUPERUSER} i praw na \code{public}), restrykcyjny \path{pg_hba.conf} z \code{scram-sha-256} wyłącznie dla \code{192.168.20.10/32} oraz ograniczenie \code{listen_addresses}. Sekcja 7 (replikacja) nie dotyczy środowiska jednowęzłowego, a pełne wymuszenie TLS (\code{hostssl} + CA), rozszerzenie \code{pgaudit} i kopie zapasowe (sekcja 8) odnotowano jako świadome wyjątki PoC opisane w tabeli zgodności w Network Security Blueprint.
+
 % ------------------------------------------------------------------ 6
 \section{Wyniki testów}
 
