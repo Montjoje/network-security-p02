@@ -10,7 +10,7 @@ co w katalogach `network/`, `waf/` i `database/`.
 | Wezel | Obraz | Adres | Co dziala |
 |---|---|---|---|
 | Router | `p02/router` | .10.1 / .20.1 / .30.1 (eth0/eth1/eth2) | nftables, forward = drop (`lab/router/nftables.conf`) |
-| CLIENT | `p02/client` | 192.168.10.10 | curl, openssl, testy `poc-tests.sh` |
+| CLIENT | `p02/client` | 192.168.10.10 | curl, openssl, ssh, testy `poc-tests.sh` |
 | APP-SRV | `p02/app-srv` | 192.168.20.10 | Nginx TLS 1.3 + ModSecurity + OWASP CRS, Flask (gunicorn), nftables tcp/22 DROP |
 | DB-SRV | `p02/db-srv` | 192.168.30.10 | PostgreSQL (utwardzony: pg_hba, nasluch tylko na DB-NET, nftables) |
 

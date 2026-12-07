@@ -71,7 +71,7 @@ Aplikacja WWW (`app/app.py`) napisana we Flasku i uruchamiana przez **gunicorn**
 WAF działa jako moduł host-based w serwerze Nginx i filtruje ruch HTTP przed przekazaniem go do Flaska. Oprócz zestawu OWASP Core Rule Set wdrożono 3 reguły własne w `waf/modsecurity/custom-rules.conf`:
 - **Reguła `100001` (SQL Injection w `POST`):** wykrywa ładunki SQLi (m.in. `'OR 2>1--`), blokuje żądanie kodem **HTTP 403** i zapisuje zdarzenie w `/var/log/modsec_audit.log`.
 - **Reguła `100002` (Path Traversal w `GET`):** wykrywa próby wyjścia z katalogu (m.in. `../../../../../etc/passwd`), blokuje kodem **HTTP 403** i zapisuje w logu audytowym.
-- **Reguła `100003` (Command Injection w `GET`):** wykrywa ładunki poleceń (m.in. `ls -la`) i rejestruje je w `/var/log/modsec_audit.log` bez blokowania (zgodnie z wymaganiem; aplikacja i tak nie wykonuje polecenia).
+- **Reguła `100003` (Command Injection w `GET`):** wykrywa ładunki poleceń (nazwy typowych poleceń powłoki, m.in. `ls`, `cd`, `pwd`, `id`, `whoami`, `cat`, `curl`, `bash`, także w postaci `cd/`, oraz metaznaki `;`, `|`, `` ` ``, `$(`, `&&`; dodatkowo loguje każde żądanie `GET` do `/command`) i rejestruje je w `/var/log/modsec_audit.log` bez blokowania (zgodnie z wymaganiem; aplikacja i tak nie wykonuje polecenia).
 
 ### 4.3. Blokada SSH na `APP-SRV`
 Zastosowano wielowarstwową blokadę dostępu SSH do serwera aplikacyjnego:
